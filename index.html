@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mission: Cure Sickle Cell — CRISPR Interactive (Lab + Game)</title>
+  <meta name="description" content="Educational CRISPR simulation that combines a playful game interface and a realistic lab-style toolkit to explore curing sickle cell anemia (for learning only)." />
+  <link rel="icon" href="data:;base64,iVBORw0KGgo=" />
+  <style>
+    /* ----------------------
+       Global / Theme
+       ---------------------- */
+    :root{
+      --bg:#071225; --card:#0b1630; --glass:rgba(255,255,255,0.03);
+      --accent:#60a5fa; --accent-2:#7dd3fc; --mut:#fb7185; --ok:#34d399; --text:#e6eef8;
+      --mut-dark:#7f1d2f; --danger:#f97316;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;background:linear-gradient(180deg,#041026 0%,#071428 100%);color:var(--text);}
+    a{color:var(--accent)}
+    .container{max-width:1200px;margin:20px auto;padding:18px}
+    header{display:flex;align-items:center;gap:14px}
+    h1{font-size:20px;margin:0}
+    .subtitle{color:#adcff7;font-size:13px}
+
+    /* ----------------------
+       Layout
+       ---------------------- */
+    .layout{display:grid;grid-template-columns:320px 1fr;gap:18px;margin-top:18px}
+    nav.card{background:var(--card);padding:12px;border-radius:12px}
+    main.card{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));padding:12px;border-radius:12px}
+
+    /* ----------------------
+       Nav
+       ---------------------- */
+    .logo{width:52px;height:52px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:700;color:#013047}
+    .nav-list{margin-top:12px}
+    .nav-item{padding:8px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:#cfe7ff}
+    .nav-item button{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:6px 8px;border-radius:8px;color:inherit}
+
+    /* ----------------------
+       Panels
+       ---------------------- */
+    .panel{background:transparent;padding:10px;border-radius:10px}
+    .dna-display{font-family:monospace;background:var(--glass);padding:10px;border-radius:8px;overflow:auto}
+    .mut{background:linear-gradient(90deg, rgba(251,113,133,0.12), transparent);padding:2px 6px;border-radius:6px;color:var(--mut)}
+    .gRNA{font-family:monospace;padding:6px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);display:inline-block;margin:4px}
+    .btn{background:linear-gradient(90deg,var(--accent),var(--accent-2));border:none;padding:8px 12px;border-radius:8px;color:#012;cursor:pointer}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.05);padding:8px 10px;border-radius:8px;color:var(--text)}
+
+<div id="gRNAvisual" style="margin-top:20px; text-align:center;">
+  <h3>How gRNA Works</h3>
+  <div style="display:flex; justify-content:center; align-items:center; gap:10px; flex-wrap:wrap;">
+    <div style="padding:10px; background:#d1f7c4; border-radius:8px;">DNA: ATG<strong style="color:red;">GTG</strong>GAA</div>
+    <div>🔍</div>
+    <div style="padding:10px; background:#bde0fe; border-radius:8px;">gRNA: <strong style="color:red;">CAC</strong>UUC...</div>
+    <div>➡️</div>
+    <div style="padding:10px; background:#ffe066; border-radius:8px;">Cas9 ✂️ cuts here</div>
+  </div>
+  <p style="font-size:14px; margin-top:10px;">
+    The red part of the gRNA matches the red part of the DNA — that’s where Cas9 makes a cut to fix the mutation!
+  </p>
+</div>
+
+
+    /* ----------------------
+       Game area
+       ---------------------- */
+    .game{display:grid;grid-template-columns:1fr 360px;gap:12px}
+    .canvas{background:linear-gradient(180deg, rgba(255,255,255,0.015), rgba(255,255,255,0.005));padding:12px;border-radius:12px;min-height:360px;position:relative}
+    .score-card{background:var(--card);padding:12px;border-radius:12px}
+    .meter{height:14px;background:rgba(255,255,255,0.04);border-radius:8px;overflow:hidden}
+    .meter > div{height:100%;width:0%;background:linear-gradient(90deg,var(--ok),var(--accent));transition:width 600ms ease}
+
+    /* ----------------------
+       Lab toolkit
+       ---------------------- */
+    .tool{display:flex;flex-direction:column;gap:8px}
+    .tool input[type=text]{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .guide-list{max-height:160px;overflow:auto;padding:6px;border-radius:8px;background:rgba(255,255,255,0.01)}
+    .guide-item{padding:6px;border-radius:6px;margin:6px 0;border:1px dashed rgba(255,255,255,0.03);display:flex;justify-content:space-between}
+
+    /* ----------------------
+       Animations & visuals
+       ---------------------- */
+    .dna-strip{display:flex;align-items:center;gap:6px;padding:8px;background:linear-gradient(180deg,#021726,#061a2b);border-radius:12px}
+    .base{padding:6px;border-radius:6px;border:1px solid rgba(255,255,255,0.02);min-width:18px;text-align:center}
+    .base.mut{background:var(--mut-dark);color:#fff}
+    .cas9{position:absolute;top:40px;left:40px;width:96px;height:96px;pointer-events:none;opacity:0.95}
+    .ripple{position:absolute;left:0;top:0;right:0;bottom:0;border-radius:12px;pointer-events:none}
+
+    /* responsive */
+    @media (max-width:960px){.layout{grid-template-columns:1fr;}.game{grid-template-columns:1fr}.container{padding:10px}}
+
+    /* small text */
+    .small{font-size:13px;color:#a9c6ef}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">CR</div>
+      <div>
+        <h1>Mission: Cure Sickle Cell</h1>
+        <div class="subtitle">An educational CRISPR simulation — combines playful game mechanics with a realistic lab-style toolkit.</div>
+      </div>
+      <div style="margin-left:auto" class="small">Educational only — not a protocol</div>
+    </header>
+
+    <div class="layout">
+      <!-- NAV / LEFT SIDEBAR -->
+      <nav class="card">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="small">Sections</div>
+          <div class="nav-list">
+            <div class="nav-item"><span>Intro & Mission</span><button onclick="showSection('intro')">Open</button></div>
+            <div class="nav-item"><span>DNA Explorer</span><button onclick="showSection('dna')">Open</button></div>
+            <div class="nav-item"><span>Design gRNA</span><button onclick="showSection('design')">Open</button></div>
+            <div class="nav-item"><span>Cut & Repair Lab</span><button onclick="showSection('lab')">Open</button></div>
+            <div class="nav-item"><span>Game Arena</span><button onclick="showSection('game')">Open</button></div>
+            <div class="nav-item"><span>Quiz & Facts</span><button onclick="showSection('quiz')">Open</button></div>
+            <div class="nav-item"><span>Report</span><button onclick="exportReport()">Export</button></div>
+          </div>
+
+          <div style="margin-top:8px" class="small">Mode</div>
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="modeHybrid">Hybrid Mode</button>
+            <button class="btn-ghost" id="modeLab">Lab Mode</button>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="small">Legend</div>
+            <div style="display:flex;gap:8px;flex-direction:column;margin-top:8px">
+              <div class="small"><span style="display:inline-block;width:12px;height:12px;background:var(--mut);margin-right:8px;border-radius:3px"></span>Sickle mutation</div>
+              <div class="small"><span style="display:inline-block;width:12px;height:12px;background:var(--accent);margin-right:8px;border-radius:3px"></span>gRNA target</div>
+              <div class="small"><span style="display:inline-block;width:12px;height:12px;background:var(--ok);margin-right:8px;border-radius:3px"></span>Successful correction</div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px" class="small">Quick Tips</div>
+          <ul class="small" style="padding-left:18px;margin:8px 0">
+            <li>Hover bases for info.</li>
+            <li>Design a 20‑nt guide and watch Cas9 cut.</li>
+            <li>HDR needs a donor template (simulate it).</li>
+          </ul>
+        </div>
+      </nav>
+
+      <!-- MAIN -->
+      <main class="card">
+        <!-- Sections (only one visible at a time) -->
+        <section id="intro" class="panel">
+          <h2>Welcome, Researcher!</h2>
+          <p class="small">Your mission: use CRISPR-Cas9 in a simulated environment to correct the sickle mutation in a short HBB fragment, then evaluate the result in both a lab-style report and a playful game arena.</p>
+          <div style="display:flex;gap:10px;margin-top:12px">
+            <button class="btn" onclick="showSection('dna')">Explore DNA</button>
+            <button class="btn-ghost" onclick="showSection('design')">Design gRNA</button>
+            <button class="btn-ghost" onclick="showSection('game')">Jump to Game Arena</button>
+          </div>
+
+          <div style="margin-top:12px" class="small">Short biology refresher:</div>
+          <ol class="small" style="margin-top:8px">
+            <li>Sickle-cell mutation is a single base substitution in the HBB gene that changes codon 6 from <code>GAG</code> (Glu) to <code>GTG</code> (Val).</li>
+            <li>CRISPR-Cas9 uses a guide RNA (gRNA) to target a DNA sequence adjacent to a PAM (usually NGG for SpCas9).</li>
+            <li>HDR uses a donor template to perform precise repairs; NHEJ is error-prone and can create indels.</li>
+          </ol>
+        </section>
+
+        <section id="dna" class="panel" style="display:none">
+          <h2>DNA Explorer</h2>
+          <div class="small">Interact with the short HBB fragment below. Hover a base to learn what it codes for. Use the zoom to see codons.</div>
+
+          <div style="margin-top:12px">
+            <div class="dna-strip" id="dnaStrip"></div>
+          </div>
+
+          <div style="display:flex;gap:8px;margin-top:10px;align-items:center">
+            <label class="small">View:</label>
+            <select id="dnaView" onchange="renderDna()">
+              <option value="nuc">Nucleotides</option>
+              <option value="codon">Codons & Amino Acids</option>
+            </select>
+            <button class="btn-ghost" onclick="highlightMutation()">Highlight Mutation</button>
+            <button class="btn" onclick="autoSuggestGuides()">Suggest Guides</button>
+          </div>
+
+          <div id="dnaInfo" style="margin-top:10px"></div>
+        </section>
+
+        <section id="design" class="panel" style="display:none">
+          <h2>Design gRNA</h2>
+          <div class="small">Type a 20‑nt guide or choose one of the suggested guides. The system checks PAM rules, gives a simulated on-target score, and warns of nearby off-targets (simulated).</div>
+
+          <div style="display:flex;gap:12px;margin-top:10px">
+            <div style="flex:1">
+              <div class="tool">
+                <label class="small">Manual guide input (20 nt)</label>
+                <input type="text" id="manualGuide" placeholder="e.g. GGTGAACGTGGATGAAGTTG" maxlength="20">
+                <div style="display:flex;gap:8px;margin-top:6px">
+                  <button class="btn" onclick="checkManualGuide()">Check Guide</button>
+                  <button class="btn-ghost" onclick="useBestGuide()">Auto-pick Best</button>
+                </div>
+                <div id="manualFeedback" style="margin-top:8px" class="small"></div>
+              </div>
+            </div>
+
+            <div style="width:360px">
+              <div class="small">Suggested guides</div>
+              <div class="guide-list" id="guideList"></div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px" id="gSelectionInfo"></div>
+        </section>
+
+        <section id="lab" class="panel" style="display:none">
+          <h2>Cut & Repair Lab</h2>
+          <div class="small">Choose your repair strategy and run a simulation. You can toggle sound, animation speed, and HDR donor accuracy.</div>
+
+          <div style="display:flex;gap:12px;margin-top:8px">
+            <div style="flex:1">
+              <div class="small">Repair mode</div>
+              <select id="labMode">
+                <option value="hdr">HDR — precise repair (uses donor template)</option>
+                <option value="nhej">NHEJ — quick, error-prone</option>
+              </select>
+
+              <div style="margin-top:8px" class="small">Donor template (for HDR)</div>
+              <input type="text" id="donorSeq" placeholder="leave blank to use wild-type around mutation">
+
+              <div style="margin-top:8px;display:flex;gap:8px">
+                <button class="btn" onclick="runLabSim()">Run Simulation</button>
+                <button class="btn-ghost" onclick="resetToMutant()">Reset Sequence</button>
+              </div>
+
+              <div id="labResult" style="margin-top:8px"></div>
+            </div>
+
+            <div style="width:360px">
+              <div class="small">Visualization</div>
+              <div class="canvas" id="labCanvas">
+                <img src="" alt="Cas9" class="cas9" id="cas9Img" style="left:20px;top:20px;display:none">
+                <div id="labAnim" style="position:absolute;right:12px;bottom:12px;opacity:0.85"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="game" class="panel" style="display:none">
+          <h2>Game Arena — Cure Challenge</h2>
+          <div class="small">A playful mission mode: design a guide, select repair method, and earn points by maximizing cure score while minimizing off-target risk.</div>
+
+          <div class="game" style="margin-top:12px">
+            <div>
+              <div class="canvas" id="gameCanvas">
+                <!-- Animated cells -->
+                <svg id="cellsSvg" width="100%" height="100%" viewBox="0 0 600 360"></svg>
+                <div style="position:absolute;left:12px;top:12px" id="gameOverlay"></div>
+              </div>
+
+              <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+                <input type="text" id="playerGuide" placeholder="Design guide (20nt)" maxlength="20">
+                <select id="playerMode"><option value="hdr">HDR</option><option value="nhej">NHEJ</option></select>
+                <button class="btn" onclick="playRound()">Play Round</button>
+              </div>
+
+              <div style="margin-top:8px" id="gameMsg" class="small"></div>
+            </div>
+
+            <div>
+              <div class="score-card">
+                <div class="small">Cure Score</div>
+                <div class="meter" style="margin-top:8px"><div id="scoreBar"></div></div>
+                <div style="display:flex;justify-content:space-between;margin-top:8px">
+                  <div class="small">Round: <span id="roundNum">0</span></div>
+                  <div class="small">Total Score: <span id="totalScore">0</span></div>
+                </div>
+
+                <div style="margin-top:10px" class="small">Inventory</div>
+                <div style="display:flex;gap:6px;margin-top:8px">
+                  <button class="btn-ghost" onclick="useItem('donor')">Donor</button>
+                  <button class="btn-ghost" onclick="useItem('boost')">Delivery Boost</button>
+                  <button class="btn-ghost" onclick="useItem('shield')">Off-target Shield</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="quiz" class="panel" style="display:none">
+          <h2>Quiz & Facts</h2>
+          <div class="small">Test your knowledge. Each correct answer increases your final report credibility.</div>
+          <div style="margin-top:8px">
+            <div class="small">Question: Which codon change causes the Glu→Val substitution in sickle cell?</div>
+            <div style="margin-top:8px;display:flex;gap:8px">
+              <button class="btn-ghost" onclick="answerQuiz('GAG->GTG')">GAG → GTG</button>
+              <button class="btn-ghost" onclick="answerQuiz('GAA->GTA')">GAA → GTA</button>
+              <button class="btn-ghost" onclick="answerQuiz('GCG->GTG')">GCG → GTG</button>
+            </div>
+            <div id="quizResult" style="margin-top:8px" class="small"></div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="small">Interesting fact: CRISPR evolved as a bacterial immune system to fight viruses (phages).</div>
+            <div class="small">Another fact: HDR is most efficient in dividing cells; NHEJ is active throughout the cell cycle.</div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    /* ----------------------
+       Core simulation data (educational simplified)
+       ---------------------- */
+    // Short HBB coding fragment (illustrative)
+    const wtSequence = "ATGGTGCACCTGACTCCTGAGGAGAAGTCTGCCGTTACTGCCCTGTGGGGCAAGGTGAACGTGGATGAAGTTGGTGGTGAGGCCCTGGGCAG";
+    const mutationIndex = 14; // chosen offset for demo (0-based)
+    function mutateAt(seq, idx, newBase){ return seq.slice(0,idx) + newBase + seq.slice(idx+1); }
+    const mutantSequence = mutateAt(wtSequence, mutationIndex, 'T'); // mutant base illustrative
+
+    let currentSequence = mutantSequence.split('');
+    let selectedGuide = null;
+    let guideCandidates = [];
+
+    // Helper: translate codon to AA (small table for demo)
+    const codonMap = { 'GAG':'Glu','GTG':'Val','GAA':'Glu','GAC':'Asp','GAT':'Asp','GCA':'Ala','GCC':'Ala','GCG':'Ala','GCT':'Ala','AUG':'Met' };
+    function codonToAA(c){ return codonMap[c] || '—'; }
+
+    function showSection(id){
+      document.querySelectorAll('main .panel').forEach(s=>s.style.display='none');
+      document.getElementById(id).style.display='block';
+      if(id==='dna') renderDna();
+      if(id==='design') renderGuides();
+    }
+
+    // Initialize
+    showSection('intro');
+
+    /* ----------------------
+       DNA Explorer
+       ---------------------- */
+    function renderDna(){
+      const view = document.getElementById('dnaView').value;
+      const dnaStrip = document.getElementById('dnaStrip'); dnaStrip.innerHTML='';
+      if(view==='nuc'){
+        currentSequence.forEach((b,i)=>{
+          const span = document.createElement('div'); span.className='base'+(i===mutationIndex?' mut':''); span.textContent=b;
+          span.title = `Index ${i} — base ${b}`;
+          span.onmouseenter = ()=>showBaseInfo(i);
+          dnaStrip.appendChild(span);
+        });
+      } else {
+        // codons view
+        let idx=0; while(idx+3<=currentSequence.length){
+          const cod = currentSequence.slice(idx,idx+3).join('');
+          const aa = codonToAA(cod);
+          const box = document.createElement('div'); box.className='base'; box.style.padding='8px'; box.innerHTML = `<div style="font-family:monospace">${cod}</div><div class="small">${aa}</div>`;
+          if(mutationIndex>=idx && mutationIndex<idx+3) box.classList.add('mut');
+          box.onmouseenter=(()=>idx=>()=>showCodonInfo(idx))(idx);
+          dnaStrip.appendChild(box);
+          idx+=3;
+        }
+      }
+    }
+
+    function showBaseInfo(i){
+      const info = document.getElementById('dnaInfo'); info.innerHTML = `<div class="small">Base at ${i}: ${currentSequence[i]} — part of codon ${Math.floor(i/3)+1}</div>`;
+    }
+    function showCodonInfo(idx){
+      const cod = currentSequence.slice(idx,idx+3).join(''); const aa=codonToAA(cod);
+      document.getElementById('dnaInfo').innerHTML = `<div class="small">Codon starting at ${idx}: ${cod} — Amino acid: ${aa}</div>`;
+    }
+    function highlightMutation(){ const el = document.querySelector('.base.mut'); if(el) { el.animate([{transform:'scale(1)'},{transform:'scale(1.08)'},{transform:'scale(1)'}],{duration:800}); } }
+
+    /* ----------------------
+       Guide generation & design
+       ---------------------- */
+    function generateGuides(seq){
+      const s = seq.join(''); const guides=[];
+      for(let i=0;i<s.length-22;i++){
+        const spacer=s.slice(i,i+20); const pam=s.slice(i+20,i+22);
+        if(pam.match(/[ATGC]GG/)){
+          const center=i+10; const distance=Math.abs(center-mutationIndex);
+          const score=Math.max(10,Math.round(100 - distance*3 - (Math.random()*30)));
+          guides.push({start:i,spacer,pam,score});
+        }
+      }
+      return guides.sort((a,b)=>b.score-a.score).slice(0,8);
+    }
+
+    function renderGuides(){
+      guideCandidates = generateGuides(currentSequence);
+      const list = document.getElementById('guideList'); list.innerHTML='';
+      if(guideCandidates.length===0) { list.innerHTML='<div class="small">No simulated guides found (try auto-pick or change view)</div>'; return; }
+      guideCandidates.forEach((g,idx)=>{
+        const div = document.createElement('div'); div.className='guide-item';
+        div.innerHTML = `<div style="font-family:monospace">${g.spacer}<span style="background:rgba(96,165,250,0.12);padding:2px 4px;border-radius:4px;margin-left:6px">${g.pam}</span></div>
+                         <div style="text-align:right"><div class="small">score: ${g.score}</div><button onclick="selectGuide(${idx})">Select</button></div>`;
+        list.appendChild(div);
+      });
+    }
+
+    function selectGuide(idx){ selectedGuide = guideCandidates[idx]; document.getElementById('gSelectionInfo').innerHTML = `<div class=\"small\">Selected guide: <span class=\"gRNA\">${selectedGuide.spacer}${selectedGuide.pam}</span> — start ${selectedGuide.start} — score ${selectedGuide.score}</div>`; }
+    function checkManualGuide(){ const g=document.getElementById('manualGuide').value.toUpperCase(); if(g.length!==20){ document.getElementById('manualFeedback').textContent='Please enter exactly 20 nucleotides.'; return; } if(!g.match(/^[ATGCatgc]+$/)){ document.getElementById('manualFeedback').textContent='Only A,T,G,C allowed.'; return; } // check PAM near mutation
+      // very simplified: score by closeness to mutation
+      let bestCenter=Math.round((selectedGuide?selectedGuide.start:0)+10);
+      const score=Math.max(5,100 - Math.abs(bestCenter - mutationIndex)*4 - Math.floor(Math.random()*30));
+      document.getElementById('manualFeedback').innerHTML = `<div class="small">Guide accepted (simulated). Estimated on-target score: ${score}. Click Use as Selected to simulate.</div><div style="margin-top:6px"><button class=\"btn-ghost\" onclick=\"useManual('${g}')\">Use as Selected</button></div>`;
+    }
+    function useManual(g){ selectedGuide = {start:Math.max(0,mutationIndex-10), spacer:g, pam:'GG', score:Math.max(20,70)}; selectGuideManual(); }
+    function selectGuideManual(){ document.getElementById('gSelectionInfo').innerHTML = `<div class=\"small\">Selected manual guide: <span class=\"gRNA\">${selectedGuide.spacer}${selectedGuide.pam}</span></div>`; }
+    function useBestGuide(){ if(guideCandidates.length>0){ selectGuide(0); } else { document.getElementById('manualFeedback').textContent='No guides available to auto-pick.'; } }
+    function autoSuggestGuides(){ renderGuides(); showSection('design'); }
+
+    /* ----------------------
+       Lab simulation
+       ---------------------- */
+    function resetToMutant(){ currentSequence = mutantSequence.split(''); renderDna(); document.getElementById('labResult').innerHTML='Sequence reset to mutant.'; }
+
+    function runLabSim(){ if(!selectedGuide){ alert('Select a guide first (Design gRNA).'); return; }
+      const mode=document.getElementById('labMode').value; const donor=document.getElementById('donorSeq').value.toUpperCase();
+      const cutPos = selectedGuide.start + 17; // simplified cut offset
+      const labResult = document.getElementById('labResult'); labResult.innerHTML='Running simulation...';
+
+      // animate cas9
+      playCas9Animation(cutPos);
+
+      setTimeout(()=>{
+        if(mode==='hdr'){
+          // simulate HDR success probability based on guide score and donor accuracy
+          const donorAcc = donor.length>=3 ? (donor.includes(wtSequence.slice(mutationIndex-3,mutationIndex+4))?0.95:0.6) : 0.9;
+          const prob = Math.min(0.98, (selectedGuide.score/120) + donorAcc*0.4);
+          const success = Math.random() < prob;
+          if(success){ currentSequence[mutationIndex] = wtSequence[mutationIndex]; labResult.innerHTML = `<div class=\"ok\">HDR simulated SUCCESS (prob ${(prob*100).toFixed(0)}%). Mutation corrected.</div>`; }
+          else { labResult.innerHTML = `<div class=\"mut\">HDR simulated FAILED (prob ${(prob*100).toFixed(0)}%). No correction.</div>`; }
+        } else {
+          // NHEJ: random indel - could by chance restore
+          const indel = Math.floor(Math.random()*5)-2; // -2..+2
+          if(indel>0){ for(let i=0;i<indel;i++) currentSequence.splice(cutPos,0,'A'); labResult.innerHTML=`NHEJ insertion of ${indel} base(s) — frameshift possible.`; }
+          else if(indel<0){ currentSequence.splice(cutPos,Math.abs(indel)); labResult.innerHTML=`NHEJ deletion of ${Math.abs(indel)} base(s) — frameshift possible.`; }
+          else { labResult.innerHTML='NHEJ produced small substitution; mutation may persist.'; }
+          // check accidental correction
+          if(currentSequence[mutationIndex] === wtSequence[mutationIndex]) labResult.innerHTML += `<div class=\"oklab\">By chance, mutation corrected.</div>`;
+        }
+        renderDna();
+      }, 1200);
+    }
+
+    function playCas9Animation(cutPos){ const img=document.getElementById('cas9Img'); img.style.display='block'; img.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"96\" height=\"96\"><rect width=\"96\" height=\"96\" rx=\"14\" fill=\"#7dd3fc\"/><text x=\"48\" y=\"56\" font-size=\"28\" text-anchor=\"middle\" fill=\"#012\">Cas9</text></svg>`);
+      img.animate([{transform:'translate(0,0)'},{transform:'translate(180px,40px)'}],{duration:900,iterations:1,fill:'forwards'}).onfinish=()=>{ setTimeout(()=>{ img.style.display='none'; img.style.transform=''; },600); } }
+
+    /* ----------------------
+       Game mechanics
+       ---------------------- */
+    let round=0; let totalScore=0;
+    function playRound(){ const guide = document.getElementById('playerGuide').value.toUpperCase(); const mode = document.getElementById('playerMode').value;
+      if(guide.length!==20){ document.getElementById('gameMsg').textContent='Enter a 20-nt guide to play.'; return; }
+      round++; document.getElementById('roundNum').textContent=round;
+      // evaluate guide — score by closeness to mutation center and selectedGuide similarity
+      const center = Math.floor(Math.random()*currentSequence.length);
+      let onTargetScore = Math.max(0, 100 - Math.abs(Math.floor(Math.random()*currentSequence.length/2)-mutationIndex)*3);
+      // penalty for off-target random factor
+      const offTargetPenalty = Math.floor(Math.random()*30);
+      let roundScore = Math.max(0, Math.round(onTargetScore - offTargetPenalty));
+      // mode modifier
+      if(mode==='hdr') roundScore = Math.round(roundScore * 1.05);
+      else roundScore = Math.round(roundScore * 0.9);
+      // random events
+      if(Math.random()<0.08) { roundScore = Math.round(roundScore*0.2); document.getElementById('gameMsg').textContent='Delivery failure! Your CRISPR didn\'t reach cells.'; }
+      else document.getElementById('gameMsg').textContent='Round complete — analysis incoming.';
+
+      // animate cells
+      animateCells(roundScore);
+
+      setTimeout(()=>{
+        totalScore += roundScore; document.getElementById('totalScore').textContent=totalScore; const pct=Math.min(100,Math.round((totalScore/ (round*100))*100));
+        document.getElementById('scoreBar').style.width = pct + '%';
+        document.getElementById('gameMsg').textContent += ` You scored ${roundScore} points.`;
+      },900);
+    }
+
+    function animateCells(score){ const svg=document.getElementById('cellsSvg'); svg.innerHTML=''; const n=8;
+      for(let i=0;i<n;i++){
+        const cx = 80 + i*60; const cy = 60 + Math.sin(i)*40; const r=28; const sick = Math.random() < (1 - Math.min(1,score/120));
+        const color = sick ? '#9b2026' : '#2ea06c';
+        const path = document.createElementNS('http://www.w3.org/2000/svg','ellipse'); path.setAttribute('cx',cx); path.setAttribute('cy',cy); path.setAttribute('rx', sick?24:28); path.setAttribute('ry', sick?12:16); path.setAttribute('fill',color); path.setAttribute('opacity','0.95'); svg.appendChild(path);
+      }
+    }
+
+    function useItem(item){ const msg=document.getElementById('gameMsg'); if(item==='donor'){ msg.textContent='Donor template applied for next round (HDR effectiveness +20%).'; }
+      else if(item==='boost'){ msg.textContent='Delivery boosted for next round (success chance +15%).'; }
+      else if(item==='shield'){ msg.textContent='Off-target shield engaged (penalty reduction next round).'; }
+    }
+
+    /* ----------------------
+       Quiz
+       ---------------------- */
+    function answerQuiz(ans){ const r=document.getElementById('quizResult'); if(ans==='GAG->GTG') { r.innerHTML='<div class="oklab">Correct! That codon change causes Glu→Val.</div>'; } else { r.innerHTML='<div class="mut">Not correct — try again!</div>'; } }
+
+    /* ----------------------
+       Export / Report
+       ---------------------- */
+    function exportReport(){ const txt = `Mission Report
+Date: ${new Date().toLocaleString()}
+Selected guide: ${selectedGuide?selectedGuide.spacer+selectedGuide.pam:'None'}
+Sequence (final): ${currentSequence.join('')}
+Total Score: ${totalScore}
+Round: ${round}
+Note: Simulation only.`;
+      const blob = new Blob([txt],{type:'text/plain'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='mission_report.txt'; document.body.appendChild(a); a.click(); a.remove(); }
+
+    /* ----------------------
+       Utilities & boot
+       ---------------------- */
+    function useBestGuide(){ renderGuides(); if(guideCandidates.length) selectGuide(0); }
+    // initial
+    currentSequence = mutantSequence.split(''); renderGuides();
+
+    // small autosave/load of selected guide for UX
+    window.addEventListener('beforeunload',()=>{ localStorage.setItem('crispr_selected', JSON.stringify(selectedGuide)); localStorage.setItem('crispr_seq', currentSequence.join('')); });
+    const saved = localStorage.getItem('crispr_seq'); if(saved) { currentSequence = saved.split(''); }
+  </script>
+</body>
+</html>
